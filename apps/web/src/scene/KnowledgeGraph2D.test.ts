@@ -484,6 +484,49 @@ describe('KnowledgeGraph2D paginated expansion', () => {
     graph.dispose();
   });
 
+  it('keeps linked neighbors following for the whole drag beyond the cooldown window', async () => {
+    const root = node('root');
+    const child = node('child');
+    const source = {
+      async getNeighbors() {
+        return {
+          entity: root,
+          neighbors: [child],
+          facts: [{ source: 'root', target: 'child', predicate: 'publisher' }],
+          hasMore: false,
+        };
+      },
+    } as D1DataSource;
+    const graph = new KnowledgeGraph2D({ source });
+    await graph.bootstrap([root]);
+    await graph.toggleExpansion('root');
+    for (let tick = 0; tick < 1000 && graph.isSimulating(); tick++) graph.step();
+    expect(graph.isSimulating()).toBe(false);
+
+    const dragStart = { x: root.x ?? 0, y: root.y ?? 0 };
+    const childStart = { x: child.x ?? 0, y: child.y ?? 0 };
+    expect(graph.beginNodeDrag('root')).toBe(true);
+
+    const targetX = dragStart.x + 260;
+    const targetY = dragStart.y - 140;
+    // ~5 seconds at 60 FPS, well past the normal ~2.3 s cooldown at
+    // alphaDecay 0.04. Without an alpha floor the simulation stops here.
+    for (let tick = 0; tick < 300; tick++) {
+      graph.updateNodeDrag('root', targetX, targetY);
+      graph.step();
+    }
+
+    expect(graph.isSimulating()).toBe(true);
+    const childTravel = Math.hypot((child.x ?? 0) - childStart.x, (child.y ?? 0) - childStart.y);
+    expect(childTravel).toBeGreaterThan(100);
+    expect(Math.hypot((child.x ?? 0) - targetX, (child.y ?? 0) - targetY)).toBeLessThan(160);
+
+    expect(graph.endNodeDrag('root')).toBe(true);
+    for (let tick = 0; tick < 1000 && graph.isSimulating(); tick++) graph.step();
+    expect(graph.isSimulating()).toBe(false);
+    graph.dispose();
+  });
+
   it('keeps relayout positions after the next physics tick', async () => {
     const root = node('root');
     const first = node('first');

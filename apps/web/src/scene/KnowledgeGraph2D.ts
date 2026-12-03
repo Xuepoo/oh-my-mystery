@@ -48,6 +48,9 @@ export interface KnowledgeGraphSnapshot {
 type ExpansionSnapshot = NonNullable<KnowledgeGraphSnapshot['expansionState']>[number];
 
 export class KnowledgeGraph2D {
+  /** Alpha kept alive while a node is dragged; low enough to avoid jitter. */
+  private static readonly DRAG_ALPHA_FLOOR = 0.1;
+
   private source: D1DataSource;
   private styleRegistry: NodeStyleRegistry;
   private distribution: DistributionMode;
@@ -847,6 +850,13 @@ export class KnowledgeGraph2D {
 
   step(): void {
     if (!this.layout) return;
+    // Keep a small alpha floor while a node is held so linked neighbors stay
+    // attached to the cursor for the entire drag. Without this the simulation
+    // cools to alphaMin in a few seconds and stops following even though the
+    // pointer is still moving. Release clears dragPins and lets it cool down.
+    if (this.dragPins.size > 0) {
+      this.layout.reheat(KnowledgeGraph2D.DRAG_ALPHA_FLOOR);
+    }
     this.layoutActive = this.layout.step();
     this.syncNodePositions();
   }
